@@ -401,6 +401,8 @@ export default function App() {
   const [audience, setAudience] = useStored("audience", "freelancer");
   const [timeFmt, setTimeFmt] = useStored("fmt", "hms");
   const [scene, setScene] = useStored("scene", "matte");
+  const [bgFit, setBgFit] = useStored("bgFit", "fit");   // fit = never crop
+  const [bgPos, setBgPos] = useStored("bgPos", 50);      // vertical focal point
   const [ticking, setTicking] = useStored("ticking", false);
   const [tickKind, setTickKind] = useStored("tickKind", "wood");
   const [alarmKind, setAlarmKind] = useStored("alarmKind", "chime");
@@ -930,7 +932,8 @@ export default function App() {
   const night = theme === "night";
   const ac = ACCENTS.find((a) => a.id === accent) || ACCENTS[0];
   const sceneCss = SCENES.find((s) => s.id === scene)?.css;
-  const bgLayer = scene === "upload" && upload ? `url(${upload})` : sceneCss;
+  const isPhoto = scene === "upload" && Boolean(upload);
+  const bgLayer = isPhoto ? `url(${upload})` : sceneCss;
   const I = { size: 17, strokeWidth: 1.75 };
   const year = new Date().getFullYear();
   const todaySecs = focusLog.d === todayKey() ? focusLog.s : 0;
@@ -988,6 +991,12 @@ export default function App() {
  background:radial-gradient(120% 90% at 50% 0%,#141417,#0A0A0B 58%,#060607);}
 .site.day .stage{background:linear-gradient(180deg,#EDF0F2,#E2E7EB);}
 .stage-bg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;}
+/* "fit" mode: the photo is shown whole, and a blurred, enlarged copy of it
+   fills whatever space is left over. Faces never get cut off. */
+.stage-bg.blur{background-size:cover;background-position:center;
+ filter:blur(30px) saturate(1.1);transform:scale(1.15);}
+.stage-bg.fit{background-size:contain;background-repeat:no-repeat;background-position:center;
+ z-index:1;}
 .stage-veil{position:absolute;inset:0;z-index:1;backdrop-filter:blur(1px);}
 .site.night .stage-veil{background:rgba(6,7,9,.55);}
 .site.day .stage-veil{background:rgba(234,238,241,.5);}
@@ -1212,7 +1221,22 @@ footer small{color:var(--dim);font-size:.78rem;}
       {!isDoc && (
         <div ref={stageRef} className={`stage ${bgLayer ? "hasbg" : ""} ${isFull ? "full" : ""}`}
           style={{ "--h": `${cardH}px` }}>
-          {bgLayer && <div className="stage-bg" style={{ background: bgLayer, backgroundSize: "cover", backgroundPosition: "center" }} />}
+          {/* An uploaded photo in "fit" mode shows whole, with a blurred copy
+              of itself filling the space behind it. Nothing is ever cropped. */}
+          {isPhoto && bgFit === "fit" ? (
+            <>
+              <div className="stage-bg blur" style={{ backgroundImage: `url(${upload})` }} />
+              <div className="stage-bg fit" style={{ backgroundImage: `url(${upload})` }} />
+            </>
+          ) : isPhoto ? (
+            <div className="stage-bg" style={{
+              backgroundImage: `url(${upload})`,
+              backgroundSize: "cover",
+              backgroundPosition: `center ${bgPos}%`,
+            }} />
+          ) : bgLayer ? (
+            <div className="stage-bg" style={{ background: bgLayer, backgroundSize: "cover", backgroundPosition: "center" }} />
+          ) : null}
           {bgLayer && <div className="stage-veil" />}
 
           {isFull && (
@@ -1402,6 +1426,31 @@ footer small{color:var(--dim);font-size:.78rem;}
                   onClick={() => fileRef.current?.click()}><ImagePlus {...I} /></button>
                 <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
               </div>
+
+              {isPhoto && (
+                <>
+                  <div className="grp" style={{ marginTop: ".7rem" }}>
+                    <button className={`chip ${bgFit === "fit" ? "on" : ""}`}
+                      onClick={() => setBgFit("fit")}>Whole photo</button>
+                    <button className={`chip ${bgFit === "fill" ? "on" : ""}`}
+                      onClick={() => setBgFit("fill")}>Fill screen</button>
+                  </div>
+                  {bgFit === "fill" ? (
+                    <>
+                      <label className="grp-t" htmlFor="bgpos" style={{ display: "block", marginTop: ".8rem" }}>
+                        Vertical position
+                      </label>
+                      <input id="bgpos" className="vol" type="range" min="0" max="100" step="1"
+                        value={bgPos} onChange={(e) => setBgPos(Number(e.target.value))} />
+                      <p className="note-s">Fill crops the photo to cover the screen. Drag to bring a
+                        face back into view, or choose Whole photo instead.</p>
+                    </>
+                  ) : (
+                    <p className="note-s">The whole photo is shown, with a blurred copy of it filling
+                      the space around it. Nothing is cropped.</p>
+                  )}
+                </>
+              )}
             </div>
 
             <div>
