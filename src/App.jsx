@@ -184,6 +184,8 @@ const FAQS = [
     a: "Yes. The clock is calculated from real timestamps rather than a counter that ticks, so switching tabs, minimising the window or letting the screen sleep will not make it lose time." },
   { q: "Where do the sounds come from?",
     a: "Every sound — five focus tones, four alarms and four ticking styles — is generated live in your browser using the Web Audio API. No files are downloaded and no music is streamed, so they never loop audibly and use almost no data." },
+  { q: "On my phone the browser bar still shows in full screen. Why?",
+    a: "Apple does not allow any website to hide Safari's or Chrome's toolbar on iPhone and iPad. Full-screen mode removes everything this site controls, but the browser's own bars stay. For a truly clean screen, open the site, tap Share, and choose Add to Home Screen. Launching it from that icon hides the browser entirely." },
   { q: "Why is there no sound on my iPhone?",
     a: "Check the silent switch on the side of the phone. Apple mutes browser-generated audio whenever that switch is set to silent, and no website can override it. Turn the ringer on and raise the volume." },
   { q: "Can I turn the ticking off?",
@@ -220,51 +222,53 @@ const humanMins = (s) => {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 };
 
-/* ═══════ SIZE THE CLOCK TO THE SCREEN ═══════
-   vw units cannot know how many digits are on screen, so HH:MM:SS overflowed
-   narrow phones while MM:SS left half the screen empty. Here the card height
-   is derived from the space actually available and the string actually shown,
-   and it recalculates on rotation. */
-function useClockSize(text, isFull) {
-  const [vp, setVp] = useState({ w: 1024, h: 768 });
+/* ═══════ SIZE THE CLOCK TO ITS CONTAINER ═══════
+   Measuring the viewport was wrong: the clock lives inside .wrap, which is
+   capped at 52rem. On a 1194px iPad that meant cards sized for 1194px being
+   stuffed into an 832px box, so they spilled off the edge. Measure the box
+   the digits actually sit in, and recompute on rotation. */
+function useClockSize(text, isFull, ref) {
+  const [box, setBox] = useState({ w: 320, h: 640 });
 
   useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
     const read = () => {
-      const vv = window.visualViewport;
-      setVp({
-        w: Math.round(vv?.width || window.innerWidth),
-        h: Math.round(vv?.height || window.innerHeight),
-      });
+      const w = el.getBoundingClientRect().width;
+      const h = window.visualViewport?.height || window.innerHeight;
+      setBox({ w: Math.round(w), h: Math.round(h) });
     };
     read();
-    window.addEventListener("resize", read);
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
     window.addEventListener("orientationchange", read);
     window.visualViewport?.addEventListener("resize", read);
     return () => {
-      window.removeEventListener("resize", read);
+      ro.disconnect();
       window.removeEventListener("orientationchange", read);
       window.visualViewport?.removeEventListener("resize", read);
     };
-  }, []);
+  }, [ref]);
 
   return useMemo(() => {
     const chars = text.split("");
     const digits = chars.filter((c) => c !== ":").length;
     const colons = chars.length - digits;
-    const gap = 6;                                   // px, matches .ft gap
+    const gap = 6;                                    // px, matches .ft gap
     const gaps = Math.max(0, chars.length - 1) * gap;
-    const sidePad = isFull ? 20 : 32;
 
-    // width of one card = 0.68h, of one colon = 0.34h
+    // one card is 0.68h wide, one colon 0.34h
     const perH = digits * 0.68 + colons * 0.34;
-    const byWidth = (vp.w - sidePad * 2 - gaps) / perH;
+    const byWidth = (box.w - gaps - 8) / perH;
 
     // leave room for the quote, controls and status line
-    const byHeight = vp.h * (isFull ? 0.42 : 0.26);
+    const landscape = box.h < 520;
+    const share = isFull ? (landscape ? 0.5 : 0.42) : 0.26;
+    const byHeight = box.h * share;
 
-    const cap = isFull ? 280 : 168;
-    return Math.max(44, Math.floor(Math.min(byWidth, byHeight, cap)));
-  }, [text, isFull, vp.w, vp.h]);
+    const cap = isFull ? 300 : 168;
+    return Math.max(38, Math.floor(Math.min(byWidth, byHeight, cap)));
+  }, [text, isFull, box.w, box.h]);
 }
 
 /* ═══════ FLIP DIGIT ═══════
@@ -413,6 +417,7 @@ export default function App() {
 
   const A = useRef({ ctx: null, gain: null, nodes: [] });
   const stageRef = useRef(null);
+  const rulerRef = useRef(null);
   const fileRef = useRef(null);
   const tickRef = useRef(null);
 
@@ -886,7 +891,7 @@ export default function App() {
     sub = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   }
 
-  const cardH = useClockSize(big, isFull);
+  const cardH = useClockSize(big, isFull, rulerRef);
 
   const night = theme === "night";
   const ac = ACCENTS.find((a) => a.id === accent) || ACCENTS[0];
@@ -975,9 +980,11 @@ export default function App() {
 .pills.text button{width:auto;padding:0 .9rem;font-family:'JetBrains Mono',monospace;
  font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;}
 
-/* ══ flip clock: --h is measured in JS, never guessed from vw ══ */
+.ruler{width:100%;height:0;pointer-events:none;}
+
+/* ══ flip clock: --h is measured from the container, never guessed ══ */
 .ft{display:flex;gap:6px;align-items:center;margin:1.6rem 0 .3rem;perspective:1200px;
- max-width:100%;}
+ max-width:100%;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
 .ft-sep{font-family:'JetBrains Mono',monospace;font-weight:700;line-height:1;
  font-size:calc(var(--h)*.34);color:var(--accent);opacity:.8;flex:none;}
 .fd{position:relative;height:var(--h);width:calc(var(--h)*.68);flex:none;
@@ -1021,9 +1028,14 @@ ${reduceMotion ? "" : `@keyframes qf{from{opacity:0;transform:translateY(6px)}to
 .hint{font-family:'JetBrains Mono',monospace;font-size:.54rem;letter-spacing:.14em;
  text-transform:uppercase;color:var(--dim);margin-top:1.3rem;opacity:.6;text-align:center;}
 
-/* ══ full screen: CSS-driven, so it works where the API is refused ══ */
+/* ══ full screen: CSS-driven, so it works where the API is refused ══
+   iOS will not let any page hide the browser toolbar. What we can do is keep
+   content out from under it, and out from under the notch. */
 .stage.full{position:fixed;inset:0;z-index:100;height:100vh;height:100dvh;
- min-height:0;padding:.6rem;overflow:hidden;}
+ min-height:0;overflow:hidden;
+ padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right))
+         max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));}
+.stage.full .wrap{max-width:none;}
 .stage.full .bar-top,.stage.full .pills,.stage.full .set,.stage.full .hint{display:none;}
 .stage.full .ft{margin:0;}
 .stage.full .quote{margin-top:1.4rem;max-width:34rem;}
@@ -1031,10 +1043,14 @@ ${reduceMotion ? "" : `@keyframes qf{from{opacity:0;transform:translateY(6px)}to
 .stage.full .row:hover,.stage.full .row:focus-within{opacity:1;}
 .stage.full .laps{opacity:.4;transition:opacity .3s;max-height:4rem;}
 .stage.full .laps:hover{opacity:1;}
-.exit{position:fixed;top:1rem;right:1rem;z-index:110;opacity:.5;}
+.exit{position:fixed;z-index:110;opacity:.5;
+ top:max(.8rem,env(safe-area-inset-top));right:max(.8rem,env(safe-area-inset-right));}
 .exit:hover,.exit:focus-visible{opacity:1;}
-/* landscape phones are short: drop the quote so the clock keeps its size */
-@media (max-height:420px){ .stage.full .quote{display:none;} .stage.full .laps{display:none;} }
+/* landscape phones are short: drop everything but the clock */
+@media (max-height:460px){
+  .stage.full .quote,.stage.full .laps{display:none;}
+  .stage.full .row{margin-top:.7rem;}
+}
 /* touch has no hover — keep controls visible */
 @media (hover:none){ .stage.full .row,.stage.full .laps{opacity:.85;} .exit{opacity:.85;} }
 
@@ -1136,6 +1152,7 @@ footer small{color:var(--dim);font-size:.78rem;}
           )}
 
           <div className="wrap">
+            <div ref={rulerRef} className="ruler" aria-hidden="true" />
             <div className="bar-top">
               <a href="/" className="brand" onClick={go("/")}>focus<em>.</em>clock</a>
               <div className="tools">

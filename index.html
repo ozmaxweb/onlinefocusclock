@@ -2,10 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- viewport-fit=cover is what makes env(safe-area-inset-*) work.
+         Without it the clock sits under the notch and the home bar. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#0A0A0B" />
 
-    <!-- This title is your real SEO. It matters more than the domain name. -->
+    <!-- Lets iPhone users "Add to Home Screen" and get a real full screen,
+         with no browser toolbar. It is the only way around Apple's rule. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Focus Clock" />
+
     <title>Online Focus Clock — Timer, Stopwatch &amp; Alarm for Study and Work</title>
     <meta
       name="description"
@@ -18,7 +30,6 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
-    <!-- How the link looks when shared on WhatsApp, LinkedIn, Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://onlinefocusclock.com/" />
     <meta property="og:title" content="Online Focus Clock — Timer, Stopwatch &amp; Alarm" />
@@ -39,7 +50,6 @@
     />
     <meta name="twitter:image" content="https://onlinefocusclock.com/og.png" />
 
-    <!-- Tells Google this is a web app, not an article -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -53,14 +63,12 @@
       }
     </script>
 
-    <!-- Makes the Google Fonts request start earlier -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
-
     <noscript>
       Online Focus Clock is a free timer, Pomodoro timer, stopwatch and alarm for
       study and work sessions. Please enable JavaScript to use it.
