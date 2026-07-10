@@ -319,6 +319,24 @@ function AdSlot({ size, note }) {
   );
 }
 
+/* Sticky bottom anchor. Floats above the page, so it never pushes content
+   or shifts the layout — which is what protects your Core Web Vitals score.
+   Hidden in full screen, and dismissible, because an ad you cannot close on
+   a focus tool is the kind of thing people leave over. */
+function AnchorAd({ onClose }) {
+  return (
+    <div className="anchor" role="complementary" aria-label="Advertisement">
+      <button className="anchor-x" onClick={onClose} aria-label="Close advertisement">
+        <X size={14} strokeWidth={2} />
+      </button>
+      {/* When AdSense approves you, replace this block with your <ins> tag. */}
+      <div className="anchor-in">
+        <span>Advertisement</span><em>320 × 50 · anchor</em>
+      </div>
+    </div>
+  );
+}
+
 function Faq({ q, a }) {
   const [open, setOpen] = useState(false);
   return (
@@ -386,6 +404,7 @@ export default function App() {
   const [isFull, setIsFull] = useState(false);
   const [panel, setPanel] = useState(false);
   const [sound, setSound] = useState(null);
+  const [anchorOpen, setAnchorOpen] = useState(true);
 
   const [swRunning, setSwRunning] = useState(false);
   const [swElapsed, setSwElapsed] = useState(0);
@@ -949,9 +968,16 @@ export default function App() {
 .site.day .stage.hasbg{--panel:rgba(255,255,255,.55);}
 
 .wrap{position:relative;z-index:2;width:100%;max-width:52rem;
- display:flex;flex-direction:column;align-items:center;}
+ display:flex;flex-direction:column;align-items:center;
+ padding-bottom:2vh;              /* optical lift: true centre reads too low */}
 
-.bar-top{display:flex;justify-content:space-between;align-items:center;width:100%;gap:.5rem;}
+/* the header is a child of the stage, not of the centred group. Inside the
+   group it drifted down with the clock and left a dead field above it. */
+.bar-top{position:absolute;z-index:3;
+ top:max(1.2rem,env(safe-area-inset-top));
+ left:max(1rem,env(safe-area-inset-left));
+ right:max(1rem,env(safe-area-inset-right));
+ display:flex;justify-content:space-between;align-items:center;gap:.5rem;}
 .brand{font-weight:800;letter-spacing:-.02em;font-size:1rem;color:var(--ink);text-decoration:none;}
 .brand em{font-style:normal;color:var(--accent);}
 .tools{display:flex;gap:.35rem;align-items:center;}
@@ -1131,6 +1157,23 @@ ${reduceMotion ? "" : `@keyframes slide{from{transform:translateX(100%)}to{trans
 .btn.ghost:hover{color:var(--ink);}
 .btn.solid{background:var(--accent);color:var(--accentInk);border-color:var(--accent);font-weight:500;}
 
+.anchor{position:fixed;left:0;right:0;bottom:0;z-index:90;
+ display:flex;align-items:center;justify-content:center;
+ min-height:3.6rem;background:var(--sect);border-top:1px solid var(--line);
+ padding:.5rem .5rem calc(.5rem + env(safe-area-inset-bottom));}
+.anchor-in{display:flex;flex-direction:column;align-items:center;gap:.15rem;
+ width:100%;max-width:46rem;}
+.anchor-in span,.anchor-in em{font-family:'JetBrains Mono',monospace;font-style:normal;
+ letter-spacing:.14em;text-transform:uppercase;color:var(--dim);}
+.anchor-in span{font-size:.5rem;} .anchor-in em{font-size:.58rem;opacity:.55;}
+.anchor-x{position:absolute;top:-.85rem;right:.7rem;width:1.7rem;height:1.7rem;
+ border-radius:50%;display:grid;place-items:center;cursor:pointer;
+ background:var(--sect);border:1px solid var(--line);color:var(--dim);}
+.anchor-x:hover{color:var(--ink);border-color:var(--accent);}
+.anchor-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+/* keep the cookie bar clear of the anchor */
+.cookie{bottom:4.6rem;}
+
 footer{padding:2.6rem 1.2rem 3rem;text-align:center;}
 footer nav{display:flex;gap:1.2rem;justify-content:center;flex-wrap:wrap;margin-bottom:1rem;}
 footer a{color:var(--dim);text-decoration:none;font-size:.85rem;}
@@ -1151,24 +1194,25 @@ footer small{color:var(--dim);font-size:.78rem;}
             </button>
           )}
 
+          <div className="bar-top">
+            <a href="/" className="brand" onClick={go("/")}>focus<em>.</em>clock</a>
+            <div className="tools">
+              <button className="ico" title={night ? "Day mode" : "Night mode"} aria-label={night ? "Day mode" : "Night mode"}
+                onClick={() => setTheme(night ? "day" : "night")}>
+                {night ? <Sun {...I} /> : <Moon {...I} />}
+              </button>
+              <FmtBtn />
+              <button className="ico" title="Full screen" aria-label="Full screen" onClick={toggleFull}>
+                <Maximize2 {...I} />
+              </button>
+              <button className="ico" title="Settings" aria-label="Settings" onClick={() => setPanel(true)}>
+                <Settings {...I} />
+              </button>
+            </div>
+          </div>
+
           <div className="wrap">
             <div ref={rulerRef} className="ruler" aria-hidden="true" />
-            <div className="bar-top">
-              <a href="/" className="brand" onClick={go("/")}>focus<em>.</em>clock</a>
-              <div className="tools">
-                <button className="ico" title={night ? "Day mode" : "Night mode"} aria-label={night ? "Day mode" : "Night mode"}
-                  onClick={() => setTheme(night ? "day" : "night")}>
-                  {night ? <Sun {...I} /> : <Moon {...I} />}
-                </button>
-                <FmtBtn />
-                <button className="ico" title="Full screen" aria-label="Full screen" onClick={toggleFull}>
-                  <Maximize2 {...I} />
-                </button>
-                <button className="ico" title="Settings" aria-label="Settings" onClick={() => setPanel(true)}>
-                  <Settings {...I} />
-                </button>
-              </div>
-            </div>
 
             <div className="pills text">
               {["freelancer", "student"].map((a) => (
@@ -1555,7 +1599,7 @@ footer small{color:var(--dim);font-size:.78rem;}
 
       {!isDoc && <AdSlot size="728 × 90 — footer" note="Lower value: only reached by scrollers" />}
 
-      <footer>
+      <footer style={{ paddingBottom: anchorOpen && consent !== null ? "6rem" : undefined }}>
         <nav>
           <a href="/" onClick={go("/")}>Clock</a>
           <a href="/pomodoro-timer" onClick={go("/pomodoro-timer")}>Pomodoro</a>
@@ -1567,6 +1611,11 @@ footer small{color:var(--dim);font-size:.78rem;}
       </footer>
 
       {consent === null && <CookieBar onChoose={setConsent} />}
+
+      {/* An ad may only run after consent, and never over a focus session */}
+      {consent !== null && anchorOpen && !isFull && (
+        <AnchorAd onClose={() => setAnchorOpen(false)} />
+      )}
     </div>
   );
 }
