@@ -7,6 +7,13 @@ import {
   Bell, Music, Zap, Radio,
 } from "lucide-react";
 
+/* ═══════ AD SWITCH ═══════
+   Leave this false until AdSense approves you. Empty boxes labelled
+   "Advertisement" make a live site look unfinished, and reviewers have
+   rejected applications for exactly that. Flip to true on approval day and
+   every slot reappears where it was designed to sit. */
+const SHOW_ADS = false;
+
 /* ═══════ STORAGE ═══════ */
 function useStored(key, initial) {
   const [v, setV] = useState(() => {
@@ -145,30 +152,35 @@ const MODE_LABEL = { hms: "HH:MM:SS", hm: "HH:MM", ms: "MM:SS" };
 const PAGES = {
   "/": {
     tab: null,
+    desc: "A free online focus clock with a flip-clock timer, Pomodoro cycle, stopwatch, alarm and calming background sounds. Built for students and freelancers.",
     title: "Online Focus Clock — Timer, Stopwatch & Alarm for Study and Work",
     h1: "A quieter way to time your work",
     intro: "A free flip-clock timer, stopwatch and alarm built for people who need to concentrate. No account, no clutter, no countdown screaming at you from a bright red screen.",
   },
   "/pomodoro-timer": {
     tab: "pomodoro",
+    desc: "A free online Pomodoro timer. Twenty-five minutes of focus, five of rest, cycling automatically. Flip-clock display, focus sounds, no sign-up.",
     title: "Pomodoro Timer — Free Online 25/5 Focus Timer",
     h1: "Pomodoro timer",
     intro: "Twenty-five minutes of work, five minutes of rest, repeated. The cycle advances on its own, so you never have to look at the clock to know what comes next.",
   },
   "/25-minute-timer": {
     tab: "timer", minutes: 25,
+    desc: "A free 25 minute countdown timer, already set. Large flip-clock digits, calming sounds, and it keeps correct time even in a background tab.",
     title: "25 Minute Timer — Free Online Countdown",
     h1: "25 minute timer",
     intro: "A twenty-five minute countdown, already set. Press play, or press the space bar. It keeps correct time even if you switch tabs.",
   },
   "/50-minute-timer": {
     tab: "timer", minutes: 50,
+    desc: "A free 50 minute countdown timer for deep work sessions. Large flip-clock digits, focus sounds, full-screen mode, no account needed.",
     title: "50 Minute Timer — Free Online Countdown",
     h1: "50 minute timer",
     intro: "Fifty minutes suits writing, coding and long-form reading better than twenty-five. The countdown is set and waiting.",
   },
   "/online-stopwatch": {
     tab: "stopwatch",
+    desc: "A free online stopwatch with lap times and a full-screen mode that reads clearly from across a room. Nothing to install.",
     title: "Online Stopwatch — Free, With Laps and Full Screen",
     h1: "Online stopwatch",
     intro: "Counts up, records laps, and reads clearly from across a room in full-screen mode. Nothing to install.",
@@ -420,6 +432,7 @@ export default function App() {
   const [pLeft, setPLeft] = useState(25 * 60000);
   const [pRunning, setPRunning] = useState(false);
   const [rounds, setRounds] = useState(0);
+  const [pStarted, setPStarted] = useState(false);
   const pEnd = useRef(0);
 
   const [alarmAt, setAlarmAt] = useState("");
@@ -809,15 +822,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pRunning, phase, workMin, breakMin]);
 
+  /* Only re-arm from the inputs before the first start. Otherwise nudging
+     the Focus field mid-session silently threw away the paused countdown. */
   useEffect(() => {
-    if (!pRunning) setPLeft((phase === "work" ? workMin : breakMin) * 60000);
+    if (!pRunning && !pStarted) setPLeft((phase === "work" ? workMin : breakMin) * 60000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workMin, breakMin]);
+  }, [workMin, breakMin, pStarted]);
 
   const togglePomodoro = () => {
     prime();
     if (pRunning) { setPLeft(Math.max(0, pEnd.current - Date.now())); setPRunning(false); }
-    else setPRunning(true);
+    else { setPStarted(true); setPRunning(true); }
   };
 
   /* clock + alarm */
@@ -925,22 +940,34 @@ export default function App() {
     if (f) { setUpload(URL.createObjectURL(f)); setScene("upload"); }
   };
 
-  /* tab title */
+  /* ═══ page metadata ═══
+     Titles already varied per route. Description and canonical did not, so
+     Google saw four near-identical pages. All three now follow the route. */
   useEffect(() => {
-    const base = (PAGES[path] || PAGES["/"]).title;
-    let t = base;
-    if (pRunning) t = `${formatTime(pLeft, "ms")} · ${phase === "work" ? "Focus" : "Break"}`;
-    else if (tRunning) t = `${formatTime(tLeft, "ms")} · Timer`;
-    else if (swRunning) t = `${formatTime(swElapsed, "hms")} · Stopwatch`;
-    document.title = t;
+    const p = PAGES[path] || PAGES["/"];
+
+    /* the running countdown replaces the title, but only for the person
+       watching the tab — crawlers see the static one */
+    if (pRunning) document.title = `${formatTime(pLeft, "ms")} · ${phase === "work" ? "Focus" : "Break"}`;
+    else if (tRunning) document.title = `${formatTime(tLeft, "ms")} · Timer`;
+    else if (swRunning) document.title = `${formatTime(swElapsed, "hms")} · Stopwatch`;
+    else document.title = p.title;
+
+    const set = (sel, attr, val) => {
+      const el = document.querySelector(sel);
+      if (el) el.setAttribute(attr, val);
+    };
+    if (p.desc) set('meta[name="description"]', "content", p.desc);
+    set('link[rel="canonical"]', "href", `https://onlinefocusclock.com${path === "/" ? "/" : path}`);
   }, [path, pRunning, pLeft, phase, tRunning, tLeft, swRunning, swElapsed]);
 
-  const FmtBtn = () => (
+  /* a button with one option is a lie — hide it rather than disable it */
+  const FmtBtn = () => (modes.length < 2 ? null : (
     <button className="ico mono" title="Change time format" aria-label="Change time format"
-      onClick={cycleFmt} disabled={modes.length < 2}>
+      onClick={cycleFmt}>
       {MODE_LABEL[mode]}
     </button>
-  );
+  ));
 
   return (
     <div className={`site ${night ? "night" : "day"}`} style={{ "--accent": ac.c, "--accentInk": ac.ink }}>
@@ -1250,7 +1277,7 @@ footer small{color:var(--dim);font-size:.78rem;}
                     {pRunning ? <Pause size={22} /> : <Play size={22} style={{ marginLeft: 3 }} />}
                   </button>
                   <button className="ico" title="Reset cycle" aria-label="Reset cycle"
-                    onClick={() => { setPRunning(false); setPhase("work"); setRounds(0); setPLeft(workMin * 60000); }}>
+                    onClick={() => { setPRunning(false); setPStarted(false); setPhase("work"); setRounds(0); setPLeft(workMin * 60000); }}>
                     <RotateCcw {...I} />
                   </button>
                   {isFull && <FmtBtn />}
@@ -1437,7 +1464,7 @@ footer small{color:var(--dim);font-size:.78rem;}
       )}
 
       {/* ══ CONTENT ══ */}
-      {!isDoc && <AdSlot size="728 × 90 — leaderboard" note="Highest value: seen by everyone" />}
+      {!isDoc && SHOW_ADS && <AdSlot size="728 × 90 — leaderboard" note="Highest value: seen by everyone" />}
 
       <main className="page">
         {path === "/about" && (
@@ -1484,12 +1511,7 @@ footer small{color:var(--dim);font-size:.78rem;}
             <p>This site is not directed at children under 13 and does not knowingly collect personal
               information from them.</p>
             <h3>Contact</h3>
-            <p>Questions about this policy can be sent to the address on the contact page.</p>
-            <div className="notice">
-              <b>Before you publish:</b> replace the placeholder wording above with your real contact
-              address, confirm which analytics you actually run, and — if you have visitors in the EU
-              or UK — have this reviewed. This is a starting draft, not legal advice.
-            </div>
+            <p>Questions about this policy can be sent to grekit.contact@gmail.com.</p>
           </section>
         )}
 
@@ -1497,11 +1519,16 @@ footer small{color:var(--dim);font-size:.78rem;}
           <section className="sect">
             <h1>Contact</h1>
             <p>Bug reports, feature requests and general messages are all welcome. This is a small,
-              independent project, so replies may take a few days.</p>
-            <div className="notice">
-              <b>Add your email address here</b> before you publish. AdSense reviewers check that this
-              page has a real, working contact route. A missing address is a common reason for rejection.
-            </div>
+              independent project run by one person, so replies may take a few days.</p>
+            <h3>Email</h3>
+            <p>
+              <a href="mailto:grekit.contact@gmail.com" style={{ color: "var(--accent)" }}>
+                grekit.contact@gmail.com
+              </a>
+            </p>
+            <h3>What to include</h3>
+            <p>If something is broken, it helps enormously to know which browser and device you were
+              using, and what you were doing when it happened. A screenshot is worth a paragraph.</p>
             <div className="links"><a href="/" onClick={go("/")}>Back to the clock</a></div>
           </section>
         )}
@@ -1547,7 +1574,7 @@ footer small{color:var(--dim);font-size:.78rem;}
               </div>
             </section>
 
-            <AdSlot size="336 × 280 — in-content" />
+            {SHOW_ADS && <AdSlot size="336 × 280 — in-content" />}
 
             <section className="sect">
               <h2>How to use it</h2>
@@ -1574,32 +1601,19 @@ footer small{color:var(--dim);font-size:.78rem;}
                 the entire reason this clock is designed to be readable from across a room.</p>
             </section>
 
-            <AdSlot size="728 × 90 — leaderboard" />
+            {SHOW_ADS && <AdSlot size="728 × 90 — leaderboard" />}
 
             <section className="sect">
               <h2>Questions</h2>
               {FAQS.map((f) => <Faq key={f.q} {...f} />)}
             </section>
-
-            <section className="sect">
-              <h2>What people say</h2>
-              <div className="notice">
-                <b>Reviews section — deliberately empty.</b>
-                <p style={{ margin: ".6rem 0 0" }}>
-                  I have not written testimonials for you. Inventing them would deceive your visitors,
-                  and Google treats fabricated content as grounds for rejecting an AdSense application.
-                  Once real people have used the clock, ask a few for a sentence and their first name,
-                  then replace this block.
-                </p>
-              </div>
-            </section>
           </>
         )}
       </main>
 
-      {!isDoc && <AdSlot size="728 × 90 — footer" note="Lower value: only reached by scrollers" />}
+      {!isDoc && SHOW_ADS && <AdSlot size="728 × 90 — footer" note="Lower value: only reached by scrollers" />}
 
-      <footer style={{ paddingBottom: anchorOpen && consent !== null ? "6rem" : undefined }}>
+      <footer style={{ paddingBottom: SHOW_ADS && anchorOpen && consent !== null ? "6rem" : undefined }}>
         <nav>
           <a href="/" onClick={go("/")}>Clock</a>
           <a href="/pomodoro-timer" onClick={go("/pomodoro-timer")}>Pomodoro</a>
@@ -1613,7 +1627,7 @@ footer small{color:var(--dim);font-size:.78rem;}
       {consent === null && <CookieBar onChoose={setConsent} />}
 
       {/* An ad may only run after consent, and never over a focus session */}
-      {consent !== null && anchorOpen && !isFull && (
+      {SHOW_ADS && consent !== null && anchorOpen && !isFull && (
         <AnchorAd onClose={() => setAnchorOpen(false)} />
       )}
     </div>
